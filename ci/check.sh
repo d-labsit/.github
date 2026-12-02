@@ -417,7 +417,7 @@ check_licence() {
     local lic file want tags
     lic=$(composer_get license)
     file=$(ls LICENSE.md LICENSE 2>/dev/null | head -1)
-    [ -n "$file" ] || { echo "no LICENSE.md"; return 1; }
+    case $lic in proprietary|MIT) [ -n "$file" ] || { echo "no LICENSE.md"; return 1; } ;; esac
     case $lic in
     proprietary)
         if [ -n "${MODULE_CI_DIR:-}" ] && [ -f "$MODULE_CI_DIR/templates/LICENSE-proprietary.md" ]; then
