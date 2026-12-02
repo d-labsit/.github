@@ -10,7 +10,7 @@ Shared tooling for the D-Labs IT Magento 2 modules in this organization.
 | `CONTRIBUTING.md`, `pull_request_template.md` | How to contribute to a module, and the checklist every pull request shows. GitHub uses them for every module in the organization without its own. |
 | `ci/module-run.sh` | Default phpstan/phpunit run for a module that ships `composer.ci.json` but no `dev/ci/run.sh`. |
 | `.github/workflows/module-ci.yml` | Reusable workflow that runs `ci/check.sh` on the self-hosted `ci-pr` org runner. |
-| `templates/` | The `ci.yml` and `CLAUDE.md` every module carries, and `composer-dev.json`: the `require-dev` set (the same as `dlabsit/module-core`). `dependabot.yml`: the D-Labs standard for dependency updates in every repo (see below). `LICENSE-proprietary.md`: the licence of every paid module, copied verbatim (a free module is MIT); CI checks it (article 11 of the D-Labs IT general terms). |
+| `templates/` | The `ci.yml` and `CLAUDE.md` every module carries, and `composer-dev.json`: the `require-dev` set (the same as `dlabsit/module-core`). `dependabot.yml`: the D-Labs standard for dependency updates in every repo (see below). `LICENSE-proprietary.md`: the licence of every paid module, copied verbatim (every module is paid, #1151); CI checks it (article 11 of the D-Labs IT general terms). |
 | `SECURITY.md` | Org-wide security policy; GitHub shows it for every repository without its own. |
 | `lint/` | Front-end lint for the webshops (mistlampen.nl, maxprohair.gr, chicret.gr): stylelint on theme/module CSS, html-validate on CMS and blog content. See below. |
 
