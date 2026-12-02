@@ -410,6 +410,36 @@ check_tests_wired() {
         || { echo "tests not run in CI: the module has Test/Unit or a phpstan/phpunit config but no composer.ci.json (see d-labsit/.github README)"; return 1; }
 }
 
+# Article 11 of the general terms: a free module is MIT, a paid one proprietary
+# with the one text in templates/LICENSE-proprietary.md. A stray @license header
+# (copied from another module) would say otherwise about that file.
+check_licence() {
+    local lic file want tags
+    lic=$(composer_get license)
+    file=$(ls LICENSE.md LICENSE 2>/dev/null | head -1)
+    case $lic in proprietary|MIT) [ -n "$file" ] || { echo "no LICENSE.md"; return 1; } ;; esac
+    case $lic in
+    proprietary)
+        if [ -n "${MODULE_CI_DIR:-}" ] && [ -f "$MODULE_CI_DIR/templates/LICENSE-proprietary.md" ]; then
+            want=$(cat "$MODULE_CI_DIR/templates/LICENSE-proprietary.md")
+        else
+            want=$(curl -fsSL "$RAW_BASE/templates/LICENSE-proprietary.md") || { echo "cannot fetch the licence template"; return 1; }
+        fi
+        diff <(echo "$want") <(cat "$file") >/dev/null \
+            || { echo "$file differs from d-labsit/.github templates/LICENSE-proprietary.md: copy it verbatim"; return 1; } ;;
+    MIT)
+        head -1 "$file" | grep -qx 'MIT License' || { echo "$file is not the MIT licence"; return 1; } ;;
+    *)
+        # shortcut: core and xml-feed wait for a licence decision (#1151); make this a failure once both are MIT or proprietary.
+        echo "composer.json licence \"$lic\" is neither MIT (free) nor proprietary (paid)"
+        if in_ci; then echo "::warning title=licence::composer.json licence \"$lic\" is neither MIT nor proprietary"; fi
+        return 0 ;;
+    esac
+    tags=$(files '*.php' '*.phtml' '*.js' '*.xml' | xargs -r grep -HoiE '@license[[:space:]]+[^[:space:]*]+' \
+        | grep -viE "@license[[:space:]]+$lic\$")
+    [ -z "$tags" ] || { echo "@license headers that do not say $lic:"; echo "$tags"; return 1; }
+}
+
 module_run() {
     local script
     if [ -n "${MODULE_CI_DIR:-}" ] && [ -f "$MODULE_CI_DIR/ci/module-run.sh" ]; then
@@ -430,6 +460,7 @@ run "i18n complete" check_i18n
 run "AGENTS.md up to date" check_agents
 soft "db_schema whitelist" check_db_whitelist
 soft "no version in composer.json" check_composer_version
+soft "licence MIT or proprietary (terms art. 11)" check_licence
 soft "module-core constraint bounded" check_core_constraint
 soft "config under the dlabsit tab" per_module check_config_tab
 soft "menu under Dlabsit_Core::dlabsit" per_module check_menu
