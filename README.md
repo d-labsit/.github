@@ -142,8 +142,7 @@ row, and fails a marketplace or courier module that has no row.
   `ORDER-PAGE.md` is generated from the JSON; `ci/test.sh` compares them).
 - The check reads the JSON next to the script (`MODULE_CI_DIR` in CI) and
   falls back to the copy on `main` when `check.sh` runs through `curl`.
-- It runs as `warn` (a warning, also with `DLABSIT_CI_STRICT=1`) until every
-  module complies, then as `run`.
+- It is fatal (`run`) since 2026-12-13: every module complied that day.
 
 ## Pinning the workflow (proposal, not done)
 

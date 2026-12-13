@@ -20,8 +20,8 @@
             "status": "active",
             "ships": "shop",
             "panel_block": "dlabsit_ebay_order_panel",
-            "actions": [],
-            "state_guard": false
+            "actions": ["retry"],
+            "state_guard": true
         },
         {
             "code": "emag",
@@ -64,7 +64,7 @@
             "status": "active",
             "ships": "marketplace",
             "panel_block": "dlabsit_skroutz_order_panel",
-            "actions": ["accept", "setReady"],
+            "actions": ["accept", "voucher", "setReady"],
             "state_guard": true
         },
         {
@@ -75,8 +75,8 @@
             "status": "active",
             "ships": "per-order",
             "panel_block": "dlabsit_tiktok_order_panel",
-            "actions": [],
-            "state_guard": false
+            "actions": ["fetch"],
+            "state_guard": true
         },
         {
             "code": "trendyol",

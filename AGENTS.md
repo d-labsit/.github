@@ -57,6 +57,11 @@ where this file is stricter, this file wins. The rules that matter most here:
   plugin). Cron jobs are idempotent.
 - Data changes only through POST actions. SQL only through the framework or
   prepared statements.
+- Marketplace and courier modules follow the order page standard
+  (https://github.com/d-labsit/.github/blob/main/standards/ORDER-PAGE.md):
+  a marketplace panel in the left column with its actions, no toolbar buttons,
+  courier panels that hide themselves on orders the marketplace ships. A new
+  one gets its row in `standards/order-page.json` first; CI checks it.
 - Every dependency is in `composer.json`; from other modules use only `@api`
   code and service contracts.
 - No `Helper` classes: put code in a service, view model or the class it
@@ -156,11 +161,6 @@ modules comply, CI runs with `DLABSIT_CI_STRICT=1` and the warnings fail.
   same `<config_path>` (`carriers/<code>/active`), so switching the method off
   in one place switches it off in the other. The native group ends with a link
   to the D-Labs IT section. Courier Center and ELTA Courier are the example.
-- **Order page**: marketplace and courier modules follow
-  `standards/ORDER-PAGE.md` (marketplace panel in the left column, actions in
-  the panel, courier panels hide themselves on orders the marketplace ships).
-  A new one gets its row in `standards/order-page.json` first; CI
-  (`check_order_page`) checks every module against its row.
 - **Order**: one number per module, used as `sortOrder` of its menu heading,
   its config section and its `sort_order` on the dashboard, so all three list
   the modules the same way: grouped by what they do, alphabetical inside a
