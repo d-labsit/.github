@@ -1,0 +1,127 @@
+{
+    "$comment": "Schema of the admin order page (standards/ORDER-PAGE.md, Vikunja #921). ci/check.sh check_order_page reads it in every module's CI. After a change run: php standards/order-page-table.php --write (the table in ORDER-PAGE.md must equal this file; ci/test.sh checks it).",
+    "marketplaces": [
+        {
+            "code": "bol",
+            "name": "bol.com",
+            "composer": "dlabsit/magento2-bol-marketplace",
+            "repository": "d-labsit/magento2-bol-marketplace",
+            "status": "no-orders-yet",
+            "ships": "shop",
+            "panel_block": "dlabsit_bol_order_panel",
+            "actions": [],
+            "state_guard": false
+        },
+        {
+            "code": "ebay",
+            "name": "eBay",
+            "composer": "dlabsit/module-ebay",
+            "repository": "d-labsit/magento2-ebay",
+            "status": "active",
+            "ships": "shop",
+            "panel_block": "dlabsit_ebay_order_panel",
+            "actions": [],
+            "state_guard": false
+        },
+        {
+            "code": "emag",
+            "name": "eMAG",
+            "composer": "dlabsit/module-emag-marketplace",
+            "repository": "d-labsit/magento2-emag-marketplace",
+            "status": "active",
+            "ships": "marketplace",
+            "panel_block": "dlabsit_emag_order_panel",
+            "actions": ["awb"],
+            "state_guard": true
+        },
+        {
+            "code": "marktplaats",
+            "name": "Marktplaats",
+            "composer": "dlabsit/magento2-marktplaats",
+            "repository": "d-labsit/magento2-marktplaats",
+            "status": "no-orders-yet",
+            "ships": "shop",
+            "panel_block": "dlabsit_marktplaats_order_panel",
+            "actions": [],
+            "state_guard": false
+        },
+        {
+            "code": "shopflix",
+            "name": "Shopflix",
+            "composer": "dlabsit/magento2-shopflix-marketplace",
+            "repository": "d-labsit/magento2-shopflix-marketplace",
+            "status": "active",
+            "ships": "marketplace",
+            "panel_block": "dlabsit_shopflix_order_panel",
+            "actions": ["accept", "reject", "voucher", "print", "cancelvoucher", "invoice", "manifest"],
+            "state_guard": true
+        },
+        {
+            "code": "skroutz",
+            "name": "Skroutz",
+            "composer": "dlabsit/module-skroutz-marketplace",
+            "repository": "d-labsit/magento2-skroutz-marketplace",
+            "status": "active",
+            "ships": "marketplace",
+            "panel_block": "dlabsit_skroutz_order_panel",
+            "actions": ["accept", "setReady"],
+            "state_guard": true
+        },
+        {
+            "code": "tiktok",
+            "name": "TikTok Shop",
+            "composer": "dlabsit/magento2-tiktok-marketplace",
+            "repository": "d-labsit/magento2-tiktok-marketplace",
+            "status": "active",
+            "ships": "per-order",
+            "panel_block": "dlabsit_tiktok_order_panel",
+            "actions": [],
+            "state_guard": false
+        },
+        {
+            "code": "trendyol",
+            "name": "Trendyol",
+            "composer": "dlabsit/module-trendyol-marketplace",
+            "repository": "d-labsit/magento2-trendyol-marketplace",
+            "status": "active",
+            "ships": "per-order",
+            "panel_block": "dlabsit_trendyol_order_panel",
+            "actions": ["label", "unsupplied"],
+            "state_guard": true
+        }
+    ],
+    "couriers": [
+        {
+            "code": "couriercenter",
+            "name": "Courier Center",
+            "composer": "dlabsit/module-courier-center",
+            "repository": "d-labsit/magento2-courier-center",
+            "blocks": ["dlabsit_couriercenter_order_panel"]
+        },
+        {
+            "code": "eltacourier",
+            "name": "ELTA Courier",
+            "composer": "dlabsit/module-elta-courier",
+            "repository": "d-labsit/magento2-elta-courier",
+            "blocks": ["dlabsit_eltacourier_order"]
+        },
+        {
+            "code": "boxnow",
+            "name": "BOX NOW",
+            "composer": "dlabsit/magento2-boxnow",
+            "repository": "d-labsit/magento2-boxnow",
+            "blocks": ["dlabsit_boxnow_order", "dlabsit_boxnow_manual"]
+        }
+    ],
+    "not_couriers": [
+        {
+            "composer": "dlabsit/magento2-cod-pickup",
+            "repository": "d-labsit/magento2-cod-pickup",
+            "reason": "Store pickup carrier; its order-page blocks (COD fee, COD block, parcel back) book no parcel."
+        }
+    ],
+    "order_view": {
+        "composer": "dlabsit/magento2-order-view",
+        "repository": "d-labsit/magento2-order-view"
+    }
+}

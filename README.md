@@ -9,6 +9,8 @@ Shared tooling for the D-Labs IT Magento 2 modules in this organization.
 | `ci/merge-guard.sh` | Runs on every push to `main`: warns (failed run + issue for D-Labs) when a commit reached `main` without a pull request, green CI or a D-Labs review. See `AGENTS.md`, Merge guard. |
 | `CONTRIBUTING.md`, `pull_request_template.md` | How to contribute to a module, and the checklist every pull request shows. GitHub uses them for every module in the organization without its own. |
 | `ci/module-run.sh` | Default phpstan/phpunit run for a module that ships `composer.ci.json` but no `dev/ci/run.sh`. |
+| `standards/` | Standards that span several modules, each with a machine-readable schema `check.sh` reads. `ORDER-PAGE.md` + `order-page.json`: marketplace and courier panels on the admin order page (see below). |
+| `ci/test.sh` | Self-test of the checks that have fixtures (the order page check); `.github/workflows/ci-selftest.yml` runs it on every change to `ci/` or `standards/`. |
 | `.github/workflows/module-ci.yml` | Reusable workflow that runs `ci/check.sh` on the self-hosted `ci-pr` org runner. |
 | `templates/` | The `ci.yml` and `CLAUDE.md` every module carries, and `composer-dev.json`: the `require-dev` set (the same as `dlabsit/module-core`). `dependabot.yml`: the D-Labs standard for dependency updates in every repo (see below). `LICENSE-proprietary.md`: the licence of every paid module, copied verbatim (every module is paid, #1151); CI checks it (article 11 of the D-Labs IT general terms). |
 | `SECURITY.md` | Org-wide security policy; GitHub shows it for every repository without its own. |
@@ -124,6 +126,24 @@ exception is marked in the code (`// phpcs:ignore <Sniff> -- <reason>`,
   or cookie injected in a block, view model, model, plugin or observer; an
   around plugin without a reason; a `Helper` class; a GET action that saves or
   deletes. A justified exception carries `// adobe-tg: <reason>` on the spot
+
+## Order page standard (marketplaces and couriers)
+
+Every marketplace and courier module follows `standards/ORDER-PAGE.md`
+(Vikunja #921): one panel per marketplace in the left column of the admin order
+page, its actions as POST forms in that panel (never toolbar buttons), and
+courier panels that hide themselves on orders the marketplace ships (layout
+handle `dlabsit_order_marketplace_ships`). `standards/order-page.json` lists
+every such module; `check.sh` (`check_order_page`) checks a module against its
+row, and fails a marketplace or courier module that has no row.
+
+- A new marketplace or courier module: add its row to `order-page.json` first,
+  then `php standards/order-page-table.php --write` (the table in
+  `ORDER-PAGE.md` is generated from the JSON; `ci/test.sh` compares them).
+- The check reads the JSON next to the script (`MODULE_CI_DIR` in CI) and
+  falls back to the copy on `main` when `check.sh` runs through `curl`.
+- It runs as `warn` (a warning, also with `DLABSIT_CI_STRICT=1`) until every
+  module complies, then as `run`.
 
 ## Pinning the workflow (proposal, not done)
 
