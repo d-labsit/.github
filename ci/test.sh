@@ -189,7 +189,7 @@ expect 1 '[check 3] Observer/AddOrderPanelHandle.php: adds the layout handle dla
 module marketplace-ships-handle-in-layout; marketplace alpha dlabsit/test-alpha no
 put view/adminhtml/layout/dlabsit_alpha_order_view.xml <<'XML'
 <?xml version="1.0"?>
-<page><update handle="dlabsit_order_marketplace_ships"/><body><referenceContainer name="left">
+<page><update handle='dlabsit_order_marketplace_ships'/><body><referenceContainer name="left">
     <block class="Dlabsit\Alpha\Block\Adminhtml\Order\Panel" name="dlabsit_alpha_order_panel" after="sales_order_tabs"/>
 </referenceContainer></body></page>
 XML
@@ -226,6 +226,51 @@ PHTML
 expect 1 '[check 6] view/adminhtml/templates/order/actions/extra.phtml:2: <form> without method="post"' \
     "[check 6] view/adminhtml/templates/order/actions/extra.phtml:5: <form> without the admin form key"
 
+module marketplace-wrong-handle-and-files; marketplace alpha dlabsit/test-alpha
+sed -i 's/dlabsit_alpha_order_view/dlabsit_alpha_view/' Observer/AddOrderPanelHandle.php && git add Observer/AddOrderPanelHandle.php
+sed -i 's|after="sales_order_tabs"|after="sales_order_tabs" template="Dlabsit_Alpha::order/info.phtml"|' view/adminhtml/layout/dlabsit_alpha_order_view.xml
+git add view/adminhtml/layout/dlabsit_alpha_order_view.xml
+drop Block/Adminhtml/Order/Panel.php; drop view/adminhtml/templates/order/panel.phtml
+expect 1 "[check 2] Observer/AddOrderPanelHandle.php: does not add the layout handle 'dlabsit_alpha_order_view'" \
+    'has template "Dlabsit_Alpha::order/info.phtml"' "[check 2] Block/Adminhtml/Order/Panel.php: missing" \
+    "[check 2] view/adminhtml/templates/order/panel.phtml: missing"
+
+module marketplace-layout-without-block; marketplace alpha dlabsit/test-alpha
+put view/adminhtml/layout/dlabsit_alpha_order_view.xml <<<'<?xml version="1.0"?><page><body><referenceContainer name="left"/></body></page>'
+expect 1 "[check 2] view/adminhtml/layout/dlabsit_alpha_order_view.xml: has no block named dlabsit_alpha_order_panel"
+
+module marketplace-disabled-observer; marketplace alpha dlabsit/test-alpha
+sed -i 's|AddOrderPanelHandle"/>|AddOrderPanelHandle" disabled="1"/>|' etc/adminhtml/events.xml && git add etc/adminhtml/events.xml
+expect 1 "[check 2] etc/adminhtml/events.xml: register"
+
+module marketplace-disabled-button-plugin; marketplace alpha dlabsit/test-alpha
+put etc/di.xml <<'XML'
+<?xml version="1.0"?>
+<config><type name="Magento\Sales\Block\Adminhtml\Order\View"><plugin name="buttons" type="Dlabsit\Alpha\Plugin\OrderViewButtons" disabled="true"/></type></config>
+XML
+put Plugin/OrderViewButtons.php <<<'<?php namespace Dlabsit\Alpha\Plugin; class OrderViewButtons { public function beforeSetLayout($s) { $s->addButton("alpha_accept", []); } }'
+expect 0
+
+module marketplace-courier-in-template; marketplace alpha dlabsit/test-alpha
+put view/adminhtml/templates/order/couriers.phtml <<<"<div><?= \$block->getLayout()->getBlock('dlabsit_kite_order')?->toHtml() ?></div>"
+expect 1 "[check 4] view/adminhtml/templates/order/couriers.phtml: names courier blocks dlabsit_kite_order (Kite)"
+
+module marketplace-loose-forms; marketplace alpha dlabsit/test-alpha
+put view/adminhtml/templates/order/loose.phtml <<'PHTML'
+<form method="get" data-method="post" action="<?= $escaper->escapeUrl($block->getUrl('x')) ?>">
+    <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>"/>
+</form>
+<form method="post" action="<?= $escaper->escapeUrl($block->getUrl('y')) ?>">
+    <span data-key="<?= $block->getFormKey() ?>"></span>
+</form>
+PHTML
+expect 1 '[check 6] view/adminhtml/templates/order/loose.phtml:1: <form> without method="post"' \
+    "[check 6] view/adminhtml/templates/order/loose.phtml:4: <form> without the admin form key"
+
+module row-without-keep-on-edit-skipped; composer dlabsit/test-gamma
+put etc/config.xml <<<'<?xml version="1.0"?><config><default><carriers><g><model>X</model></g></carriers></default></config>'
+expect 0
+
 # --- couriers -----------------------------------------------------------------
 module courier-good; courier_base dlabsit/test-parcel dlabsit_parcel_order dlabsit_parcel_manual
 ships_layout dlabsit_parcel_manual dlabsit_parcel_order
@@ -239,6 +284,10 @@ ships_layout dlabsit_parcel_order dlabsit_kite_order
 expect 1 "[check 7] view/adminhtml/layout/dlabsit_order_marketplace_ships.xml: does not remove dlabsit_parcel_manual" \
     "removes dlabsit_kite_order, not a block of this module" \
     "[check 7] view/adminhtml/layout/sales_order_view.xml: puts dlabsit_parcel_new on the order page"
+
+module courier-schema-phantom-block; courier_base dlabsit/test-parcel dlabsit_parcel_order
+ships_layout dlabsit_parcel_order dlabsit_parcel_manual
+expect 1 "[check 7] view/adminhtml/layout/sales_order_view.xml: does not declare dlabsit_parcel_manual"
 
 module courier-unknown; courier_base dlabsit/test-swift dlabsit_swift_order
 expect 1 "[check 7] view/adminhtml/layout/sales_order_view.xml: dlabsit/test-swift has a carrier" '"not_couriers"'
@@ -256,6 +305,10 @@ order_view dlabsit_kite_order dlabsit_parcel_order dlabsit_parcel_manual dlabsit
 expect 1 "[check 8] view/adminhtml/layout/sales_order_view.xml: the panel list differs" \
     "expected: dlabsit_alpha_order_panel, dlabsit_beta_order_panel, dlabsit_kite_order, dlabsit_parcel_order, dlabsit_parcel_manual"
 
+module order-view-no-list; composer dlabsit/test-order-view
+put view/adminhtml/layout/sales_order_view.xml <<<'<?xml version="1.0"?><page><body><block class="X" name="x"/></body></page>'
+expect 1 '[check 8] view/adminhtml/layout/sales_order_view.xml: no panel list'
+
 # --- the schema ---------------------------------------------------------------
 module unrelated-module-skipped; composer dlabsit/test-webp
 put etc/config.xml <<<'<?xml version="1.0"?><config><default/></config>'
@@ -263,8 +316,15 @@ JSON=$work/does-not-exist.json expect 0
 
 module schema-broken; marketplace alpha dlabsit/test-alpha
 php -r '$j = json_decode(file_get_contents($argv[1]), true); $j["marketplaces"][1]["ships"] = "us";
-    $j["couriers"][1]["composer"] = "dlabsit/test-alpha"; file_put_contents($argv[2], json_encode($j));' "$SCHEMA" "$work/broken.json"
-JSON=$work/broken.json expect 1 'marketplaces[1]: "ships" is marketplace, per-order or shop' "couriers[1]: dlabsit/test-alpha is already in marketplaces[0]"
+    $j["marketplaces"][0]["status"] = "live"; $j["marketplaces"][2]["panel_block"] = "gamma_panel";
+    $j["marketplaces"][2]["state_guard"] = "yes"; $j["couriers"][0]["blocks"][] = "dlabsit_parcel_order";
+    $j["couriers"][1]["composer"] = "dlabsit/test-alpha"; unset($j["not_couriers"][0]["reason"]);
+    file_put_contents($argv[2], json_encode($j));' "$SCHEMA" "$work/broken.json"
+JSON=$work/broken.json expect 1 'marketplaces[1]: "ships" is marketplace, per-order or shop' "couriers[1]: dlabsit/test-alpha is already in marketplaces[0]" \
+    'marketplaces[0]: "status" is active or no-orders-yet' 'marketplaces[2]: "panel_block" is dlabsit_gamma_order_panel' \
+    'marketplaces[2]: "state_guard" is true or false' "block dlabsit_parcel_order is also listed for Kite" 'not_couriers[0]: "reason"'
+printf '{"marketplaces": [' > "$work/not-json.json"
+JSON=$work/not-json.json expect 1 "not-json.json: not valid JSON"
 
 # The real standards/order-page.json: valid, and a module on the order page that is in no list passes.
 module real-schema-valid; composer dlabsit/test-gift

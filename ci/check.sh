@@ -18,7 +18,8 @@ RAW_BASE=https://raw.githubusercontent.com/d-labsit/.github/main
 CANONICAL_AGENTS_URL=$RAW_BASE/AGENTS.md
 BEGIN_MARK='<!-- BEGIN d-labsit shared rules -->'
 END_MARK='<!-- END d-labsit shared rules -->'
-SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)
+# Empty when the script comes through a pipe (curl ... | bash): no files next to it.
+SCRIPT_DIR=$([ -n "${BASH_SOURCE[0]:-}" ] && cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)
 
 failed=()
 warned=()
@@ -487,6 +488,8 @@ $xml = static function (string $f) use ($has): ?SimpleXMLElement {
     return $x === false ? null : $x;
 };
 $srcPhp = $glob('#^(?!Test/|dev/).*\.php$#');
+$srcTemplates = $glob('#^(?!Test/|dev/).*\.phtml$#');
+$off = static fn ($node): bool => in_array((string) $node['disabled'], ['true', '1'], true);
 $layouts = $glob('#^view/[^/]+/layout/.*\.xml$#');
 $list = static fn (array $a): string => implode(', ', $a);
 
@@ -546,7 +549,7 @@ $orderLayout = 'view/adminhtml/layout/sales_order_view.xml';
 $orderPage = $xml($orderLayout);
 $orderBlocks = array_map(static fn ($b) => (string) $b['name'], $orderPage?->xpath('//block[@name]') ?: []);
 
-if ($keep || $market !== null) {
+if ($keep) {
     // 1: every marketplace module is in the schema.
     if ($market === null) {
         $add(1, 'etc/config.xml', "keep_on_edit makes $name a marketplace module, but standards/order-page.json has no row for it."
@@ -563,7 +566,7 @@ if ($keep || $market !== null) {
         }
         $registered = false;
         foreach ($xml('etc/adminhtml/events.xml')?->xpath('//event[@name="layout_load_before"]/observer') ?: [] as $o) {
-            $registered = $registered || (str_ends_with(ltrim((string) $o['instance'], '\\'), '\\Observer\\AddOrderPanelHandle') && (string) $o['disabled'] !== 'true');
+            $registered = $registered || (str_ends_with(ltrim((string) $o['instance'], '\\'), '\\Observer\\AddOrderPanelHandle') && !$off($o));
         }
         if (!$registered) {
             $add(2, 'etc/adminhtml/events.xml', 'register Observer\AddOrderPanelHandle on the event layout_load_before');
@@ -599,7 +602,7 @@ if ($keep || $market !== null) {
             if (preg_match('/[\'"]dlabsit_order_marketplace_ships[\'"]/', $read($f))) { $adds[] = $f; }
         }
         foreach ($layouts as $f) {
-            if (preg_match('/<update\s+handle\s*=\s*"dlabsit_order_marketplace_ships"/', $read($f))) { $adds[] = $f; }
+            if (preg_match('/<update\s+handle\s*=\s*["\']dlabsit_order_marketplace_ships["\']/', $read($f))) { $adds[] = $f; }
         }
         $ships = $market['ships'];
         if ($ships !== 'shop' && $adds === []) {
@@ -629,7 +632,7 @@ if ($keep || $market !== null) {
         }
         $courierNamed($f, array_keys($named));
     }
-    foreach ($srcPhp as $f) {
+    foreach (array_merge($srcPhp, $srcTemplates) as $f) {
         preg_match_all('/[\'"]([a-z0-9_]+)[\'"]/', $read($f), $m);
         $courierNamed($f, array_values(array_unique(array_filter($m[1], static fn ($s) => isset($allBlocks[$s])))));
     }
@@ -654,7 +657,7 @@ if ($keep || $market !== null) {
             if (ltrim((string) $type['name'], '\\') !== 'Magento\Sales\Block\Adminhtml\Order\View') { continue; }
             foreach ($type->plugin as $plugin) {
                 $f = $classes[ltrim((string) $plugin['type'], '\\')] ?? null;
-                if ((string) $plugin['disabled'] !== 'true' && $f !== null && preg_match('/->addButton\s*\(/', $read($f))) {
+                if (!$off($plugin) && $f !== null && preg_match('/->addButton\s*\(/', $read($f))) {
                     $add(5, $f, "adds a toolbar button to the order page (plugin on Magento\\Sales\\Block\\Adminhtml\\Order\\View in $di)."
                         . ' Actions are POST forms in the marketplace panel; removing a Magento button is fine');
                 }
@@ -669,10 +672,10 @@ if ($keep || $market !== null) {
         preg_match_all('/<form\b([^>]*)>(.*?)(?:<\/form>|$)/is', $s, $forms, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         foreach ($forms as $form) {
             $where = $f . ':' . (substr_count($s, "\n", 0, $form[0][1]) + 1);
-            if (!preg_match('/\bmethod\s*=\s*["\']?post\b/i', $form[1][0])) {
+            if (!preg_match('/(?<![\w-])method\s*=\s*["\']?post\b/i', $form[1][0])) {
                 $add(6, $where, '<form> without method="post": every action is a POST form (GET changes nothing)');
             }
-            if (!preg_match('/form_?key/i', $form[0][0])) {
+            if (!preg_match('/name\s*=\s*["\']form_key["\']|getBlockHtml\(\s*["\']formkey["\']\s*\)/', $form[0][0])) {
                 $add(6, $where, '<form> without the admin form key: add <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>"/>');
             }
         }

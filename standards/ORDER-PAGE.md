@@ -34,7 +34,9 @@ standard or its schema.
 - Observer `Observer\AddOrderPanelHandle` on event `layout_load_before`
   (`etc/adminhtml/events.xml`). For `full_action_name === 'sales_order_view'`
   and an order that came from this marketplace it adds the layout handle
-  `dlabsit_<code>_order_view`. Nothing for other orders.
+  `dlabsit_<code>_order_view`. Nothing for other orders. Write the handle as a
+  string literal (`public const HANDLE = 'dlabsit_<code>_order_view';`), so CI
+  can find it.
 - Layout `view/adminhtml/layout/dlabsit_<code>_order_view.xml`: block
   `dlabsit_<code>_order_panel` (class `<Vendor>\<Module>\Block\Adminhtml\Order\Panel`,
   template `order/panel.phtml`) in `referenceContainer name="left"` with
@@ -72,7 +74,9 @@ standard or its schema.
   Trendyol seller-paid packages, TikTok's own courier versus TikTok's) or
   `shop` (the shop books its own parcel, e.g. eBay).
 - When the marketplace ships the order, its observer also adds the generic
-  handle `dlabsit_order_marketplace_ships`. A `ships=shop` module never adds it.
+  handle `dlabsit_order_marketplace_ships` (a string literal too, or
+  `<update handle="dlabsit_order_marketplace_ships"/>` in its layout when the
+  marketplace always ships). A `ships=shop` module never adds it.
 - **Each courier module** has `view/adminhtml/layout/dlabsit_order_marketplace_ships.xml`,
   which removes its own order-page blocks (`<referenceBlock name="..." remove="true"/>`).
   Marketplace modules never name courier blocks: a copied list would silently
@@ -98,7 +102,8 @@ lists their panel once they are `active` (live orders in a shop).
   `no-orders-yet`), `ships` (`marketplace`, `per-order`, `shop`),
   `panel_block` (`dlabsit_<code>_order_panel`), `actions` (the module's action
   codes, may be empty), `state_guard` (true when the controllers check the state
-  server-side).
+  server-side). `actions` and `state_guard` are the record for review; CI does
+  not compare them with the code.
 - `couriers[]`: `code`, `name`, `composer`, `repository`, `blocks` (its
   order-page block names, in display order). The order of the rows is the order
   of the courier panels in the left column.
@@ -124,12 +129,13 @@ order-view is skipped. The check fails when:
 3. `ships` is `marketplace`/`per-order` but the module never adds
    `dlabsit_order_marketplace_ships` (a quoted string in its PHP, or
    `<update handle="..."/>` in a layout), or `ships` is `shop` and it does;
-4. any layout or PHP file of a marketplace module names (removes, moves) a
-   block that belongs to a courier in the schema;
+4. any layout, PHP or template file of a marketplace module names (removes,
+   moves, renders) a block that belongs to a courier in the schema;
 5. a marketplace module calls `addButton` in a plugin on
    `Magento\Sales\Block\Adminhtml\Order\View`;
 6. a `<form` in `view/adminhtml/templates/order/*.phtml` of a marketplace
-   module lacks `method="post"` or the `form_key`;
+   module lacks `method="post"` or the form key (an input `name="form_key"`,
+   or `$block->getBlockHtml('formkey')`);
 7. a courier module (marker above) has no row in `couriers` or `not_couriers`,
    or its `dlabsit_order_marketplace_ships.xml` does not remove exactly its
    `blocks`, or the blocks on its `sales_order_view.xml` differ from `blocks`;
@@ -137,6 +143,11 @@ order-view is skipped. The check fails when:
    (active marketplace panels first, alphabetical, then the courier blocks).
 
 A malformed `order-page.json` fails the check in every module it applies to.
+
+Not checked by CI, so part of every review: the observer's condition (only
+`sales_order_view`, only this marketplace's orders), the order of the panel
+content, which actions show per state, and the controllers (POST, own ACL
+resource, server-side state guard).
 The check lands as a warning (`warn` in `check.sh`: not fatal, also with
 `DLABSIT_CI_STRICT=1`) and becomes `run` (fatal) once every module complies.
 
