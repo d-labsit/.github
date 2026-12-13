@@ -1,0 +1,24 @@
+# Self-test of the shared module checks that have one (ci/test.sh: the order
+# page standard, standards/ORDER-PAGE.md): compliant fixture modules pass, each
+# broken rule fails with its check number, and the table in ORDER-PAGE.md equals
+# order-page.json. Runs on the ci-pr org runner, which runs ci/check.sh too.
+name: ci-selftest
+
+on:
+  pull_request:
+    paths: ['ci/**', 'standards/**', '.github/workflows/ci-selftest.yml']
+  push:
+    branches: [main]
+    paths: ['ci/**', 'standards/**', '.github/workflows/ci-selftest.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    runs-on: [self-hosted, ci-pr]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash ci/test.sh

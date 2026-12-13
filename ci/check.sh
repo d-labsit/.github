@@ -46,6 +46,15 @@ soft() {
         echo "::warning title=$name::$out"
     fi
 }
+# A new check while the modules it covers catch up: a warning only, even with
+# DLABSIT_CI_STRICT=1 (CI runs strict, so soft would already fail there). Moves
+# to run once every module passes.
+pending=()
+warn() {
+    local n=${#warned[@]}
+    DLABSIT_CI_STRICT=0 soft "$@"
+    [ ${#warned[@]} -eq "$n" ] || { warned=("${warned[@]:0:n}"); pending+=("$1"); }
+}
 
 # Tracked files only: vendor/, generated output and the CI checkout of this
 # repo (.module-ci) never count.
@@ -437,6 +446,300 @@ check_licence() {
     [ -z "$tags" ] || { echo "@license headers that do not say $lic:"; echo "$tags"; return 1; }
 }
 
+# Order page standard (standards/ORDER-PAGE.md, #921): one panel per
+# marketplace in the left column with its actions, no toolbar buttons, and
+# courier panels that hide themselves on orders the marketplace ships. The
+# schema standards/order-page.json lists every marketplace and courier module.
+# Modules without a carrier, keep_on_edit or an order page layout are skipped
+# before the schema is read.
+order_page_schema() {
+    local f
+    for f in "${ORDER_PAGE_JSON:-}" "${MODULE_CI_DIR:+$MODULE_CI_DIR/standards/order-page.json}" \
+        "${SCRIPT_DIR:+$SCRIPT_DIR/../standards/order-page.json}"; do
+        if [ -n "$f" ] && [ -f "$f" ]; then echo "$f"; return 0; fi
+    done
+    return 1
+}
+check_order_page() {
+    grep -qs -e '<keep_on_edit>' -e '<carriers>' etc/config.xml \
+        || [ -n "$(files view/adminhtml/layout/sales_order_view.xml)" ] || return 0
+    local schema tmp="" rc
+    if ! schema=$(order_page_schema); then
+        tmp=$(mktemp)
+        curl -fsSL "$RAW_BASE/standards/order-page.json" -o "$tmp" \
+            || { rm -f -- "$tmp"; echo "cannot fetch $RAW_BASE/standards/order-page.json"; return 1; }
+        schema=$tmp
+    fi
+    ORDER_PAGE_SCHEMA=$schema php <<'PHP'
+<?php
+declare(strict_types=1);
+$schemaFile = (string) getenv('ORDER_PAGE_SCHEMA');
+$fail = [];
+$add = static function (int $check, string $where, string $what) use (&$fail): void {
+    $fail[] = "[check $check] $where: $what";
+};
+$tracked = array_flip(array_filter(explode("\n", (string) shell_exec('git ls-files 2>/dev/null'))));
+$has = static fn (string $f): bool => isset($tracked[$f]);
+$glob = static fn (string $re): array => array_values(array_filter(array_keys($tracked), static fn ($f) => (bool) preg_match($re, (string) $f)));
+$read = static fn (string $f): string => $has($f) ? (string) file_get_contents($f) : '';
+$xml = static function (string $f) use ($has): ?SimpleXMLElement {
+    $x = $has($f) ? @simplexml_load_file($f) : false;
+    return $x === false ? null : $x;
+};
+$srcPhp = $glob('#^(?!Test/|dev/).*\.php$#');
+$layouts = $glob('#^view/[^/]+/layout/.*\.xml$#');
+$list = static fn (array $a): string => implode(', ', $a);
+
+// The schema itself: a broken row would let a module pass for the wrong reason.
+$schema = json_decode((string) @file_get_contents($schemaFile), true);
+if (!is_array($schema)) { echo "$schemaFile: not valid JSON\n"; exit(1); }
+$bad = [];
+$strList = static fn ($v): bool => is_array($v) && array_is_list($v) && count(array_filter($v, 'is_string')) === count($v);
+$seen = []; $codes = []; $allBlocks = [];
+foreach (['marketplaces', 'couriers', 'not_couriers'] as $key) {
+    if (!is_array($schema[$key] ?? null) || !array_is_list($schema[$key])) { $bad[] = "\"$key\" must be a list"; $schema[$key] = []; continue; }
+    foreach ($schema[$key] as $i => $r) {
+        $id = "{$key}[$i]";
+        if (!is_array($r)) { $bad[] = "$id: must be an object"; continue; }
+        $composer = $r['composer'] ?? null;
+        if (!is_string($composer) || !preg_match('#^[a-z0-9_.-]+/[a-z0-9_.-]+$#', $composer)) { $bad[] = "$id: \"composer\" must be a composer name"; }
+        elseif (isset($seen[$composer])) { $bad[] = "$id: $composer is already in {$seen[$composer]}"; }
+        else { $seen[$composer] = $id; }
+        if ($key === 'not_couriers') {
+            if (!is_string($r['reason'] ?? null) || trim($r['reason']) === '') { $bad[] = "$id: \"reason\" says why it books no parcel"; }
+            continue;
+        }
+        $code = $r['code'] ?? null;
+        if (!is_string($code) || !preg_match('/^[a-z0-9]+$/', $code)) { $bad[] = "$id: \"code\" must be lowercase letters and digits"; $code = '?'; }
+        elseif (isset($codes[$key][$code])) { $bad[] = "$id: code $code is used twice"; }
+        $codes[$key][$code] = true;
+        if (!is_string($r['name'] ?? null) || trim($r['name']) === '') { $bad[] = "$id: \"name\" is required"; }
+        if ($key === 'marketplaces') {
+            if (!in_array($r['status'] ?? null, ['active', 'no-orders-yet'], true)) { $bad[] = "$id: \"status\" is active or no-orders-yet"; }
+            if (!in_array($r['ships'] ?? null, ['marketplace', 'per-order', 'shop'], true)) { $bad[] = "$id: \"ships\" is marketplace, per-order or shop"; }
+            if (($r['panel_block'] ?? null) !== "dlabsit_{$code}_order_panel") { $bad[] = "$id: \"panel_block\" is dlabsit_{$code}_order_panel"; }
+            if (!$strList($r['actions'] ?? null)) { $bad[] = "$id: \"actions\" is a list of action codes (may be empty)"; }
+            if (!is_bool($r['state_guard'] ?? null)) { $bad[] = "$id: \"state_guard\" is true or false"; }
+        } else {
+            if (!$strList($r['blocks'] ?? null) || $r['blocks'] === []) { $bad[] = "$id: \"blocks\" lists its order-page blocks in display order"; continue; }
+            foreach ($r['blocks'] as $b) {
+                if (isset($allBlocks[$b])) { $bad[] = "$id: block $b is also listed for {$allBlocks[$b]}"; }
+                $allBlocks[$b] = $r['name'] ?? $id;
+            }
+        }
+    }
+}
+if (!is_string($schema['order_view']['composer'] ?? null)) { $bad[] = '"order_view": {"composer": ...} is required'; }
+if ($bad) { echo "$schemaFile:\n  ", implode("\n  ", $bad), "\n"; exit(1); }
+
+$name = (string) ((json_decode($read('composer.json'), true) ?: [])['name'] ?? '');
+$row = static function (string $key) use ($schema, $name): ?array {
+    foreach ($schema[$key] as $r) { if ($r['composer'] === $name) { return $r; } }
+    return null;
+};
+$market = $row('marketplaces');
+$courier = $row('couriers');
+$config = $xml('etc/config.xml');
+$keep = $config !== null && $config->xpath('//keep_on_edit') !== [];
+$carrier = $config !== null && $config->xpath('/config/default/carriers/*') !== [];
+$orderLayout = 'view/adminhtml/layout/sales_order_view.xml';
+$orderPage = $xml($orderLayout);
+$orderBlocks = array_map(static fn ($b) => (string) $b['name'], $orderPage?->xpath('//block[@name]') ?: []);
+
+if ($keep || $market !== null) {
+    // 1: every marketplace module is in the schema.
+    if ($market === null) {
+        $add(1, 'etc/config.xml', "keep_on_edit makes $name a marketplace module, but standards/order-page.json has no row for it."
+            . ' Add one in d-labsit/.github (code, name, composer, status, ships, panel_block, actions, state_guard) and regenerate the table in ORDER-PAGE.md');
+    } else {
+        // 2: observer, layout handle and panel block in the left column.
+        $handle = "dlabsit_{$market['code']}_order_view";
+        $panel = $market['panel_block'];
+        $observer = 'Observer/AddOrderPanelHandle.php';
+        if (!$has($observer)) {
+            $add(2, $observer, "missing: on sales_order_view it adds the layout handle $handle for an order from {$market['name']}, and nothing for other orders");
+        } elseif (!preg_match("/['\"]{$handle}['\"]/", $read($observer))) {
+            $add(2, $observer, "does not add the layout handle '$handle'");
+        }
+        $registered = false;
+        foreach ($xml('etc/adminhtml/events.xml')?->xpath('//event[@name="layout_load_before"]/observer') ?: [] as $o) {
+            $registered = $registered || (str_ends_with(ltrim((string) $o['instance'], '\\'), '\\Observer\\AddOrderPanelHandle') && (string) $o['disabled'] !== 'true');
+        }
+        if (!$registered) {
+            $add(2, 'etc/adminhtml/events.xml', 'register Observer\AddOrderPanelHandle on the event layout_load_before');
+        }
+        $layoutFile = "view/adminhtml/layout/$handle.xml";
+        $block = $xml($layoutFile)?->xpath("//block[@name='$panel']")[0] ?? null;
+        if (!$has($layoutFile)) {
+            $add(2, $layoutFile, "missing: it puts block $panel (class <Vendor>\\<Module>\\Block\\Adminhtml\\Order\\Panel) in <referenceContainer name=\"left\"> after sales_order_tabs");
+        } elseif ($block === null) {
+            $add(2, $layoutFile, "has no block named $panel");
+        } else {
+            $parent = $block->xpath('parent::*')[0];
+            if (!in_array($parent->getName(), ['referenceContainer', 'container'], true) || (string) $parent['name'] !== 'left') {
+                $add(2, $layoutFile, "block $panel is not in container left: put it directly in <referenceContainer name=\"left\">");
+            }
+            if ((string) $block['after'] !== 'sales_order_tabs') {
+                $add(2, $layoutFile, "block $panel needs after=\"sales_order_tabs\" (under the tabs menu, also without dlabsit/magento2-order-view)");
+            }
+            if (!str_ends_with(ltrim((string) $block['class'], '\\'), '\\Block\\Adminhtml\\Order\\Panel')) {
+                $add(2, $layoutFile, "block $panel has class \"{$block['class']}\": use <Vendor>\\<Module>\\Block\\Adminhtml\\Order\\Panel");
+            }
+            if ((string) $block['template'] !== '' && !str_ends_with((string) $block['template'], '::order/panel.phtml')) {
+                $add(2, $layoutFile, "block $panel has template \"{$block['template']}\": use order/panel.phtml");
+            }
+        }
+        foreach (['Block/Adminhtml/Order/Panel.php', 'view/adminhtml/templates/order/panel.phtml'] as $f) {
+            if (!$has($f)) { $add(2, $f, 'missing (the panel block and its template)'); }
+        }
+
+        // 3: who ships decides whether the courier panels hide themselves.
+        $adds = [];
+        foreach ($srcPhp as $f) {
+            if (preg_match('/[\'"]dlabsit_order_marketplace_ships[\'"]/', $read($f))) { $adds[] = $f; }
+        }
+        foreach ($layouts as $f) {
+            if (preg_match('/<update\s+handle\s*=\s*"dlabsit_order_marketplace_ships"/', $read($f))) { $adds[] = $f; }
+        }
+        $ships = $market['ships'];
+        if ($ships !== 'shop' && $adds === []) {
+            $add(3, $observer, "ships is \"$ships\" in standards/order-page.json, but nothing adds the layout handle dlabsit_order_marketplace_ships."
+                . ' Add it in the observer (' . ($ships === 'marketplace' ? 'always, next to ' . $handle : 'when the marketplace ships this order')
+                . '), so the courier panels hide themselves and nobody books a second parcel');
+        }
+        if ($ships === 'shop' && $adds !== []) {
+            $add(3, $list($adds), 'adds the layout handle dlabsit_order_marketplace_ships, but ships is "shop" in standards/order-page.json:'
+                . ' the shop books its own parcel, so the courier panels stay. Remove it, or correct ships in the schema');
+        }
+    }
+
+    // 4: a marketplace module never names a courier block (a copied list misses the next courier module).
+    $courierNamed = static function (string $f, array $named) use ($add, $allBlocks, $list): void {
+        if ($named === []) { return; }
+        $owners = $list(array_values(array_unique(array_map(static fn ($b) => $allBlocks[$b], $named))));
+        $add(4, $f, 'names courier blocks ' . $list($named) . " ($owners). Remove them: add the layout handle dlabsit_order_marketplace_ships"
+            . ' (check 3) and every courier module hides its own blocks');
+    };
+    foreach ($layouts as $f) {
+        $dom = new DOMDocument();
+        if (!@$dom->loadXML($read($f))) { continue; }
+        $named = [];
+        foreach ((new DOMXPath($dom))->query('//@*') as $attr) {
+            if (isset($allBlocks[$attr->value])) { $named[$attr->value] = true; }
+        }
+        $courierNamed($f, array_keys($named));
+    }
+    foreach ($srcPhp as $f) {
+        preg_match_all('/[\'"]([a-z0-9_]+)[\'"]/', $read($f), $m);
+        $courierNamed($f, array_values(array_unique(array_filter($m[1], static fn ($s) => isset($allBlocks[$s])))));
+    }
+
+    // 5: no toolbar buttons from a plugin on the order view block.
+    $classes = [];
+    foreach ($srcPhp as $f) {
+        $ns = '';
+        $tokens = array_values(array_filter(token_get_all($read($f)), static fn ($t) => !is_array($t) || !in_array($t[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
+        foreach ($tokens as $i => $t) {
+            if (is_array($t) && $t[0] === T_NAMESPACE && is_array($tokens[$i + 1] ?? null)) {
+                $ns = $tokens[$i + 1][1];
+            } elseif (is_array($t) && $t[0] === T_CLASS && is_array($tokens[$i + 1] ?? null) && $tokens[$i + 1][0] === T_STRING
+                && !(is_array($tokens[$i - 1] ?? null) && in_array($tokens[$i - 1][0], [T_DOUBLE_COLON, T_NEW], true))) {
+                $classes[ltrim($ns . '\\' . $tokens[$i + 1][1], '\\')] = $f;
+                break;
+            }
+        }
+    }
+    foreach (['etc/di.xml', 'etc/adminhtml/di.xml'] as $di) {
+        foreach ($xml($di)?->xpath('//type') ?: [] as $type) {
+            if (ltrim((string) $type['name'], '\\') !== 'Magento\Sales\Block\Adminhtml\Order\View') { continue; }
+            foreach ($type->plugin as $plugin) {
+                $f = $classes[ltrim((string) $plugin['type'], '\\')] ?? null;
+                if ((string) $plugin['disabled'] !== 'true' && $f !== null && preg_match('/->addButton\s*\(/', $read($f))) {
+                    $add(5, $f, "adds a toolbar button to the order page (plugin on Magento\\Sales\\Block\\Adminhtml\\Order\\View in $di)."
+                        . ' Actions are POST forms in the marketplace panel; removing a Magento button is fine');
+                }
+            }
+        }
+    }
+
+    // 6: every form in the order templates is a POST with the admin form key.
+    foreach ($glob('#^view/adminhtml/templates/order/.*\.phtml$#') as $f) {
+        // An echo tag inside an attribute ends in a '>': neutralise PHP blocks so the tag regex sees whole tags.
+        $s = (string) preg_replace_callback('/<\?(?:php|=)?.*?(?:\?>|$)/s', static fn ($m) => strtr($m[0], ['<' => '{', '>' => '}']), $read($f));
+        preg_match_all('/<form\b([^>]*)>(.*?)(?:<\/form>|$)/is', $s, $forms, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        foreach ($forms as $form) {
+            $where = $f . ':' . (substr_count($s, "\n", 0, $form[0][1]) + 1);
+            if (!preg_match('/\bmethod\s*=\s*["\']?post\b/i', $form[1][0])) {
+                $add(6, $where, '<form> without method="post": every action is a POST form (GET changes nothing)');
+            }
+            if (!preg_match('/form_?key/i', $form[0][0])) {
+                $add(6, $where, '<form> without the admin form key: add <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>"/>');
+            }
+        }
+    }
+}
+
+// 7: every courier module is in the schema and hides exactly its own blocks on the generic handle.
+if ((!$keep && $carrier && $orderBlocks !== []) || $courier !== null) {
+    if ($courier === null) {
+        if ($row('not_couriers') === null) {
+            $add(7, $orderLayout, "$name has a carrier (etc/config.xml) and order-page blocks (" . $list($orderBlocks) . '), so it is a courier module,'
+                . ' but standards/order-page.json has no row for it. Add it to "couriers" (its blocks in display order) or, when it books no parcel, to "not_couriers" with the reason');
+        }
+    } else {
+        $blocks = $courier['blocks'];
+        $shipsFile = 'view/adminhtml/layout/dlabsit_order_marketplace_ships.xml';
+        $x = $xml($shipsFile);
+        if ($x === null) {
+            $add(7, $shipsFile, 'missing: on an order the marketplace ships it removes this module\'s order-page blocks ('
+                . $list($blocks) . ') with <referenceBlock name="..." remove="true"/>');
+        } else {
+            $removed = [];
+            foreach ($x->xpath('//referenceBlock[@remove="true" or @remove="1"] | //remove[@name]') as $r) { $removed[] = (string) $r['name']; }
+            if ($missing = array_diff($blocks, $removed)) {
+                $add(7, $shipsFile, 'does not remove ' . $list($missing) . ': add <referenceBlock name="..." remove="true"/> for each');
+            }
+            if ($extra = array_diff($removed, $blocks)) {
+                $add(7, $shipsFile, 'removes ' . $list($extra) . ', not a block of this module in standards/order-page.json: a courier module removes only its own blocks');
+            }
+        }
+        if ($undeclared = array_diff($orderBlocks, $blocks)) {
+            $add(7, $orderLayout, 'puts ' . $list($undeclared) . ' on the order page, but standards/order-page.json does not list it in "blocks":'
+                . ' add it there (in display order), to dlabsit_order_marketplace_ships.xml and to the dlabsit/magento2-order-view list');
+        }
+        if ($phantom = array_diff($blocks, $orderBlocks)) {
+            $add(7, $orderLayout, 'does not declare ' . $list($phantom) . ', which standards/order-page.json lists for this module: correct the schema');
+        }
+    }
+}
+
+// 8: dlabsit/magento2-order-view lists exactly the schema's panels, marketplaces first.
+if ($name === $schema['order_view']['composer']) {
+    $expected = [];
+    foreach ($schema['marketplaces'] as $m) { if ($m['status'] === 'active') { $expected[] = $m['panel_block']; } }
+    sort($expected);
+    foreach ($schema['couriers'] as $c) { $expected = array_merge($expected, $c['blocks']); }
+    $items = $orderPage?->xpath('//argument[@name="panels"]/item') ?: [];
+    $actual = array_map(static fn ($i) => trim((string) $i), $items);
+    if ($items === []) {
+        $add(8, $orderLayout, 'no panel list (block argument "panels") found');
+    } elseif ($actual !== $expected) {
+        $add(8, $orderLayout, "the panel list differs from standards/order-page.json\n    expected: " . $list($expected)
+            . "\n    found:    " . $list($actual)
+            . "\n    Active marketplace panels first (alphabetical), then the courier blocks in schema order. A new module gets its schema row first");
+    }
+}
+
+if ($fail) {
+    echo implode("\n", $fail), "\n(standard: https://github.com/d-labsit/.github/blob/main/standards/ORDER-PAGE.md)\n";
+    exit(1);
+}
+PHP
+    rc=$?
+    [ -z "$tmp" ] || rm -f -- "$tmp"
+    return $rc
+}
+
 module_run() {
     local script
     if [ -n "${MODULE_CI_DIR:-}" ] && [ -f "$MODULE_CI_DIR/ci/module-run.sh" ]; then
@@ -448,6 +751,9 @@ module_run() {
     fi
     bash "$script"
 }
+
+# ci/test.sh sources this file for its functions: define, run nothing.
+(return 0 2>/dev/null) && return 0
 
 run "composer.json valid" check_composer
 run "PHP syntax" check_php_lint
@@ -473,6 +779,7 @@ soft "no session/cookie in cacheable code (Adobe TG 9)" check_session_in_cacheab
 soft "around plugins have a reason (Adobe TG 4)" check_around_plugins
 soft "no Helper classes" check_helper_classes
 soft "GET actions do not change data (Adobe TG 15)" check_get_actions_change_data
+warn "order page standard (standards/ORDER-PAGE.md)" check_order_page
 if [ -f dev/ci/run.sh ]; then
     run "module checks (dev/ci/run.sh)" bash dev/ci/run.sh
 elif [ -f composer.ci.json ] && has_tests; then
@@ -481,6 +788,9 @@ fi
 
 if [ ${#warned[@]} -gt 0 ]; then
     printf 'WARNING (fatal with DLABSIT_CI_STRICT=1): %s\n' "${warned[@]}"
+fi
+if [ ${#pending[@]} -gt 0 ]; then
+    printf 'WARNING (not fatal yet): %s\n' "${pending[@]}"
 fi
 if [ ${#failed[@]} -gt 0 ]; then
     printf 'FAILED: %s\n' "${failed[@]}"
