@@ -47,15 +47,6 @@ soft() {
         echo "::warning title=$name::$out"
     fi
 }
-# A new check while the modules it covers catch up: a warning only, even with
-# DLABSIT_CI_STRICT=1 (CI runs strict, so soft would already fail there). Moves
-# to run once every module passes.
-pending=()
-warn() {
-    local n=${#warned[@]}
-    DLABSIT_CI_STRICT=0 soft "$@"
-    [ ${#warned[@]} -eq "$n" ] || { warned=("${warned[@]:0:n}"); pending+=("$1"); }
-}
 
 # Tracked files only: vendor/, generated output and the CI checkout of this
 # repo (.module-ci) never count.
@@ -764,6 +755,7 @@ run "phpcs (Magento2, errors)" check_phpcs
 run "XML well-formed" check_xml
 run "i18n complete" check_i18n
 run "AGENTS.md up to date" check_agents
+run "order page standard (standards/ORDER-PAGE.md)" check_order_page
 soft "db_schema whitelist" check_db_whitelist
 soft "no version in composer.json" check_composer_version
 soft "licence proprietary (terms art. 11)" check_licence
@@ -782,7 +774,6 @@ soft "no session/cookie in cacheable code (Adobe TG 9)" check_session_in_cacheab
 soft "around plugins have a reason (Adobe TG 4)" check_around_plugins
 soft "no Helper classes" check_helper_classes
 soft "GET actions do not change data (Adobe TG 15)" check_get_actions_change_data
-warn "order page standard (standards/ORDER-PAGE.md)" check_order_page
 if [ -f dev/ci/run.sh ]; then
     run "module checks (dev/ci/run.sh)" bash dev/ci/run.sh
 elif [ -f composer.ci.json ] && has_tests; then
@@ -791,9 +782,6 @@ fi
 
 if [ ${#warned[@]} -gt 0 ]; then
     printf 'WARNING (fatal with DLABSIT_CI_STRICT=1): %s\n' "${warned[@]}"
-fi
-if [ ${#pending[@]} -gt 0 ]; then
-    printf 'WARNING (not fatal yet): %s\n' "${pending[@]}"
 fi
 if [ ${#failed[@]} -gt 0 ]; then
     printf 'FAILED: %s\n' "${failed[@]}"

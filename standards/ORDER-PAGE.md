@@ -143,13 +143,13 @@ order-view is skipped. The check fails when:
    (active marketplace panels first, alphabetical, then the courier blocks).
 
 A malformed `order-page.json` fails the check in every module it applies to.
+The check is fatal (`run` in `check.sh`) since 2026-12-13, when every module
+complied; it landed as a warning first.
 
 Not checked by CI, so part of every review: the observer's condition (only
 `sales_order_view`, only this marketplace's orders), the order of the panel
 content, which actions show per state, and the controllers (POST, own ACL
 resource, server-side state guard).
-The check lands as a warning (`warn` in `check.sh`: not fatal, also with
-`DLABSIT_CI_STRICT=1`) and becomes `run` (fatal) once every module complies.
 
 <!-- BEGIN generated from order-page.json: php standards/order-page-table.php --write -->
 
@@ -158,12 +158,12 @@ The check lands as a warning (`warn` in `check.sh`: not fatal, also with
 | Code | Name | Composer name | Status | Ships | Panel block | Actions | State guard |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `bol` | bol.com | `dlabsit/magento2-bol-marketplace` | no-orders-yet | shop | `dlabsit_bol_order_panel` | - | no |
-| `ebay` | eBay | `dlabsit/module-ebay` | active | shop | `dlabsit_ebay_order_panel` | - | no |
+| `ebay` | eBay | `dlabsit/module-ebay` | active | shop | `dlabsit_ebay_order_panel` | `retry` | yes |
 | `emag` | eMAG | `dlabsit/module-emag-marketplace` | active | marketplace | `dlabsit_emag_order_panel` | `awb` | yes |
 | `marktplaats` | Marktplaats | `dlabsit/magento2-marktplaats` | no-orders-yet | shop | `dlabsit_marktplaats_order_panel` | - | no |
 | `shopflix` | Shopflix | `dlabsit/magento2-shopflix-marketplace` | active | marketplace | `dlabsit_shopflix_order_panel` | `accept`, `reject`, `voucher`, `print`, `cancelvoucher`, `invoice`, `manifest` | yes |
-| `skroutz` | Skroutz | `dlabsit/module-skroutz-marketplace` | active | marketplace | `dlabsit_skroutz_order_panel` | `accept`, `setReady` | yes |
-| `tiktok` | TikTok Shop | `dlabsit/magento2-tiktok-marketplace` | active | per-order | `dlabsit_tiktok_order_panel` | - | no |
+| `skroutz` | Skroutz | `dlabsit/module-skroutz-marketplace` | active | marketplace | `dlabsit_skroutz_order_panel` | `accept`, `voucher`, `setReady` | yes |
+| `tiktok` | TikTok Shop | `dlabsit/magento2-tiktok-marketplace` | active | per-order | `dlabsit_tiktok_order_panel` | `fetch` | yes |
 | `trendyol` | Trendyol | `dlabsit/module-trendyol-marketplace` | active | per-order | `dlabsit_trendyol_order_panel` | `label`, `unsupplied` | yes |
 
 ### Couriers
