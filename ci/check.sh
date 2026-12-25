@@ -438,6 +438,72 @@ check_licence() {
     [ -z "$tags" ] || { echo "@license headers that do not say $lic:"; echo "$tags"; return 1; }
 }
 
+OUTSIDE_CALL='HTTP\\Client|HTTP\\Adapter|GuzzleHttp|SoapClient'
+# The documents of the outside party are the norm, not our memory of them (#1350): docs/supplier.json holds the limits and
+# codes with their source and the day they were read, and a test takes its expectations from it.
+#   {"supplier": "ELTA", "sources": [{"title": "...", "url": "https://..." or "file": "docs/...", "checked": "2026-12-24"}],
+#    "limits": {"cust_title": 30}, "codes": {"error_code": ["0"]}, "note": "..."}
+check_supplier_list() {
+    local list tmp="" rc
+    for list in "${SUPPLIER_LISTS_JSON:-}" "${MODULE_CI_DIR:+$MODULE_CI_DIR/standards/supplier-lists.json}" \
+        "${SCRIPT_DIR:+$SCRIPT_DIR/../standards/supplier-lists.json}"; do
+        [ -n "$list" ] && [ -f "$list" ] && break
+        list=
+    done
+    if [ -z "$list" ]; then
+        tmp=$(mktemp)
+        curl -fsSL "$RAW_BASE/standards/supplier-lists.json" -o "$tmp" \
+            || { rm -f -- "$tmp"; echo "cannot fetch $RAW_BASE/standards/supplier-lists.json"; return 1; }
+        list=$tmp
+    fi
+    local calls=0 used=0
+    [ -n "$(src_php | xargs -r grep -lE "$OUTSIDE_CALL")" ] && calls=1
+    [ -n "$(files 'Test/*.php' '*/Test/*.php' | xargs -r grep -lF 'docs/supplier.json')" ] && used=1
+    SUPPLIER_LISTS=$list CALLS=$calls USED=$used php <<'PHP'
+<?php
+declare(strict_types=1);
+$lists = json_decode((string) file_get_contents((string) getenv('SUPPLIER_LISTS')), true);
+$name = (string) (json_decode((string) @file_get_contents('composer.json'), true)['name'] ?? '');
+if (isset($lists['without'][$name]) || (!isset($lists['modules'][$name]) && getenv('CALLS') !== '1')) { exit(0); }
+$fail = [];
+if (!isset($lists['modules'][$name])) { $fail[] = "$name calls an outside party and is in neither list of standards/supplier-lists.json"; }
+$list = json_decode((string) @file_get_contents('docs/supplier.json'), true);
+if (!is_array($list)) {
+    $fail[] = 'docs/supplier.json is missing or not valid JSON: list the limits and codes of ' . ($lists['modules'][$name] ?? 'the outside party');
+} else {
+    if (!is_string($list['supplier'] ?? null) || $list['supplier'] === '') { $fail[] = '"supplier" is missing'; }
+    if (!is_array($list['sources'] ?? null) || $list['sources'] === []) { $fail[] = '"sources" is missing'; }
+    foreach ((array) ($list['sources'] ?? []) as $i => $s) {
+        $file = (string) ($s['file'] ?? '');
+        if (!str_starts_with((string) ($s['url'] ?? ''), 'https://') && ($file === '' || !is_file($file))) { $fail[] = "sources[$i]: \"url\" (https) or an existing \"file\""; }
+        $day = DateTimeImmutable::createFromFormat('!Y-m-d', (string) ($s['checked'] ?? ''));
+        if (!$day || $day->format('Y-m-d') !== $s['checked']) { $fail[] = "sources[$i]: \"checked\" is the day it was read, as 2026-12-24"; }
+        elseif ($day < new DateTimeImmutable('-200 days')) { $fail[] = "sources[$i]: read on {$s['checked']}, longer than 200 days ago: read it again and correct the list"; }
+    }
+    if (empty($list['limits']) && empty($list['codes'])) { $fail[] = 'neither "limits" nor "codes"'; }
+    foreach ((array) ($list['limits'] ?? []) as $field => $max) {
+        if (!is_int($max) && !is_float($max)) { $fail[] = "limits.$field: a number"; }
+    }
+    if (getenv('USED') !== '1') { $fail[] = 'no test reads docs/supplier.json: take the expectations from it, not from our own code'; }
+}
+echo implode("\n", $fail), $fail ? "\n" : '';
+exit($fail ? 1 : 0);
+PHP
+    rc=$?
+    [ -z "$tmp" ] || rm -f -- "$tmp"
+    return $rc
+}
+
+# Text cut off on its way to or from an outside party (#1350): a telephone number of 15 digits, a barcode of 40 characters
+# and a street name went out shortened, and nobody was told. A cut needs its reason; errors, logs and hashes are our own.
+check_cuts() {
+    local out
+    [ -n "$(src_php | xargs -r grep -lE "$OUTSIDE_CALL")" ] || return 0
+    out=$(src_php | xargs -r awk '{ if (/(mb_)?(substr|strcut|strimwidth)\(.*, 0, *[^ ]/ && !/\/\/ cut: ./ && before !~ /\/\/ cut: ./) print FILENAME ":" FNR ":" $0; before = $0 }' \
+        | grep -vE '(===|!==|==) |[Ee]rror|getMessage|[Ll]ogger|loggable|[Rr]esponse|sprintf|__\(|hash|masked|snippet|\$(raw|body|respBody|payload|token|hex|revision|digits|prefix|locale|storeLocale)\b|, 0, \$(pos|at|start|space|open|cut|room)\)|, 0, 2\)')
+    [ -z "$out" ] || { echo "$out"; echo "text is cut off: look up the limit of the other side, then refuse, split over a second field or cut on purpose with '// cut: <limit and why the loss is harmless>' on that line or the one above"; return 1; }
+}
+
 # Order page standard (standards/ORDER-PAGE.md, #921): one panel per
 # marketplace in the left column with its actions, no toolbar buttons, and
 # courier panels that hide themselves on orders the marketplace ships. The
@@ -774,6 +840,8 @@ soft "no session/cookie in cacheable code (Adobe TG 9)" check_session_in_cacheab
 soft "around plugins have a reason (Adobe TG 4)" check_around_plugins
 soft "no Helper classes" check_helper_classes
 soft "GET actions do not change data (Adobe TG 15)" check_get_actions_change_data
+soft "no text cut off without a reason" check_cuts
+soft "supplier list (docs/supplier.json)" check_supplier_list
 if [ -f dev/ci/run.sh ]; then
     run "module checks (dev/ci/run.sh)" bash dev/ci/run.sh
 elif [ -f composer.ci.json ] && has_tests; then
