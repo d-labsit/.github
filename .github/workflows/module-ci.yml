@@ -34,6 +34,12 @@ jobs:
           DLABSIT_CI_STRICT: '1'
         run: bash .module-ci/ci/check.sh
 
+      # The next checkout wipes vendor/ and the caches anyway; left behind they cost ~300 MB per
+      # module per runner and filled ci-pr (Vikunja #1370). .module-ci stays: checkout's post step needs it.
+      - name: Free the runner's disk
+        if: always()
+        run: git clean -ffdxq -e .module-ci
+
   merge-guard:
     name: merge guard
     # No branch protection on the free plan: this cannot stop a merge, it makes
