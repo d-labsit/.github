@@ -1,0 +1,28 @@
+{
+    "$comment": "Modules whose code follows the documents of an outside party (#1350). ci/check.sh check_supplier_list wants docs/supplier.json in each: sources with the date they were read, limits and codes, used by a test. A module that calls an outside party and is in neither list is reported.",
+    "modules": {
+        "dlabsit/magento2-boxnow": "BOX NOW",
+        "dlabsit/module-courier-center": "Courier Center",
+        "dlabsit/module-ebay": "eBay",
+        "dlabsit/module-elta-courier": "ELTA",
+        "dlabsit/module-emag-marketplace": "eMAG",
+        "dlabsit/magento2-eu-vat-vies": "VIES",
+        "dlabsit/magento2-ga4-datalayer": "Google Analytics 4",
+        "dlabsit/module-gls-label": "GLS",
+        "dlabsit/magento2-meta-pixel": "Meta",
+        "dlabsit/module-omnisend": "Omnisend",
+        "dlabsit/magento2-refund-button": "EU withdrawal law",
+        "dlabsit/magento2-seo": "IndexNow",
+        "dlabsit/magento2-shopflix-marketplace": "Shopflix",
+        "dlabsit/module-skroutz-marketplace": "Skroutz",
+        "dlabsit/module-trendyol-marketplace": "Trendyol",
+        "dlabsit/magento2-viva-payments": "Viva.com",
+        "dlabsit/module-xml-feed": "Google, Skroutz and BestPrice feeds"
+    },
+    "without": {
+        "dlabsit/module-core": "talks to our own licence server",
+        "dlabsit/magento2-stock-sync": "talks to itself in another shop: docs/DESIGN.md",
+        "dlabsit/magento2-tiktok-marketplace": "not in use, on hold",
+        "dlabsit/magento2-bol-marketplace": "nothing on main yet"
+    }
+}

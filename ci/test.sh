@@ -38,10 +38,10 @@ JSON
 module() { mkdir -p "$work/$1" && git -C "$work/$1" init -q && cd "$work/$1" || exit 1; }
 put() { mkdir -p "$(dirname "$1")" && cat > "$1" && git add "$1"; }
 drop() { git rm -qf -- "$1"; }
-expect() {   # expect <rc> <text the output must contain>...
+expect() {   # [CALL=<check function>] expect <rc> <text the output must contain>...
     local want=$1; shift
     local out rc
-    out=$(ORDER_PAGE_JSON=${JSON:-$SCHEMA} bash -c 'source "$1"; check_order_page' _ "$CHECK" 2>&1); rc=$?
+    out=$(ORDER_PAGE_JSON=${JSON:-$SCHEMA} SUPPLIER_LISTS_JSON=$work/supplier-lists.json bash -c 'source "$1"; "$2"' _ "$CHECK" "${CALL:-check_order_page}" 2>&1); rc=$?
     if [ "$rc" != "$want" ]; then echo "FAIL $(basename "$PWD"): rc $rc, want $want"; echo "$out"; fails=$((fails + 1)); return; fi
     for t in "$@"; do
         grep -qF -- "$t" <<<"$out" || { echo "FAIL $(basename "$PWD"): output lacks '$t'"; echo "$out"; fails=$((fails + 1)); return; }
@@ -330,6 +330,44 @@ JSON=$work/not-json.json expect 1 "not-json.json: not valid JSON"
 module real-schema-valid; composer dlabsit/test-gift
 put view/adminhtml/layout/sales_order_view.xml <<<'<?xml version="1.0"?><page><body><block class="X" name="dlabsit_gift_panel"/></body></page>'
 JSON=$ROOT/standards/order-page.json expect 0
+
+# --- text cut off without a reason (check_cuts) --------------------------------
+CALL=check_cuts
+module cut-in-a-connection; composer dlabsit/test-kite
+put Model/Client.php <<<'<?php use Magento\Framework\HTTP\Client\Curl;'
+put Model/Voucher.php <<<'<?php $a = ["phone" => mb_substr($phone, 0, 15)];'
+expect 1 'Model/Voucher.php:1:' 'text is cut off'
+put Model/Voucher.php <<'PHP'
+<?php
+// cut: 30 characters allowed by Kite; the order keeps the full name
+$a = mb_substr($name, 0, 30);
+$b = mb_substr($city, 0, 40); // cut: 40 allowed, no place name is longer
+$row->setError(mb_substr($e->getMessage(), 0, 255));
+if (substr($zip, 0, 3) === '101') { return; }
+PHP
+expect 0
+module cut-without-a-connection; composer dlabsit/test-webp
+put Model/Text.php <<<'<?php $a = mb_substr($phone, 0, 15);'
+expect 0
+
+# --- the supplier list (check_supplier_list) -----------------------------------
+CALL=check_supplier_list
+printf '{"modules": {"dlabsit/test-kite": "Kite"}, "without": {"dlabsit/test-own": "our own server"}}' > "$work/supplier-lists.json"
+module supplier-list; composer dlabsit/test-kite
+expect 1 'docs/supplier.json is missing' 'limits and codes of Kite'
+today=$(date +%F)
+put docs/supplier.json <<<"{\"supplier\": \"Kite\", \"sources\": [{\"title\": \"Manual\", \"url\": \"https://kite.example/api\", \"checked\": \"$today\"}], \"limits\": {\"name\": 30}}"
+expect 1 'no test reads docs/supplier.json'
+put Test/Unit/SupplierListTest.php <<<'<?php $list = "docs/supplier.json";'
+expect 0
+put docs/supplier.json <<<'{"supplier": "Kite", "sources": [{"title": "Manual", "file": "docs/gone.pdf", "checked": "2020-01-31"}], "limits": {"name": "30"}}'
+expect 1 'sources[0]: "url" (https) or an existing "file"' 'longer than 200 days ago' 'limits.name: a number'
+module supplier-unknown; composer dlabsit/test-new
+put Model/Client.php <<<'<?php use GuzzleHttp\Client;'
+expect 1 'dlabsit/test-new calls an outside party and is in neither list'
+composer dlabsit/test-own; expect 0
+composer dlabsit/test-webp; drop Model/Client.php; expect 0
+unset CALL
 
 cd "$ROOT" || exit 1
 if php standards/order-page-table.php --check; then echo "ok   ORDER-PAGE.md table equals order-page.json"
