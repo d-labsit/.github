@@ -367,6 +367,17 @@ put Model/Client.php <<<'<?php use GuzzleHttp\Client;'
 expect 1 'dlabsit/test-new calls an outside party and is in neither list'
 composer dlabsit/test-own; expect 0
 composer dlabsit/test-webp; drop Model/Client.php; expect 0
+
+# --- amount fields and the decimal comma (check_decimal_comma) -----------------
+CALL=check_decimal_comma
+module decimal-comma; composer dlabsit/test-kite
+put etc/adminhtml/system.xml <<<'<config><validate>validate-zero-or-greater</validate></config>'
+expect 1 'etc/adminhtml/system.xml' 'add validate-number'
+put etc/adminhtml/system.xml <<<'<config><validate>validate-number validate-zero-or-greater</validate></config>'
+expect 0
+put etc/adminhtml/system.xml <<<'<config><validate>validate-digits validate-greater-than-zero</validate></config>'
+expect 0
+module decimal-comma-none; composer dlabsit/test-kite; expect 0
 unset CALL
 
 cd "$ROOT" || exit 1
