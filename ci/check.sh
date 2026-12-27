@@ -516,6 +516,41 @@ check_request_text_cast() {
     [ -z "$out" ] || { echo "$out"; echo "a request value cast straight to string: ?name[]=x gives a server error. Check it first: \$value = \$request->getParam('name'); \$text = is_string(\$value) ? \$value : '';"; return 1; }
 }
 
+# Order status standard (standards/ORDER-STATUS.md, #1372): Order Flow decides the status of every order, any other module
+# reports what happened with one of the fixed messages in standards/order-status.json.
+check_order_status() {
+    local name list="" out known tmp="" rc=0
+    name=$(composer_get name)
+    [ "$name" = dlabsit/module-core ] && return 0
+    for list in "${ORDER_STATUS_JSON:-}" "${MODULE_CI_DIR:+$MODULE_CI_DIR/standards/order-status.json}" \
+        "${SCRIPT_DIR:+$SCRIPT_DIR/../standards/order-status.json}"; do
+        [ -n "$list" ] && [ -f "$list" ] && break
+        list=
+    done
+    if [ -z "$list" ]; then
+        tmp=$(mktemp)
+        curl -fsSL "$RAW_BASE/standards/order-status.json" -o "$tmp" \
+            || { rm -f -- "$tmp"; echo "cannot fetch $RAW_BASE/standards/order-status.json"; return 1; }
+        list=$tmp
+    fi
+    known=$(php -r 'echo implode("\n", array_keys(json_decode((string) file_get_contents($argv[1]), true)["messages"]));' "$list" | sort)
+    [ -z "$tmp" ] || rm -f -- "$tmp"
+    [ -n "$known" ] || { echo "order-status.json lists no messages"; return 1; }
+    if [ "$name" = dlabsit/magento2-order-flow ]; then
+        diff <(echo "$known") <(grep -ohE 'event name="dlabsit_order_[a-z_]+"' etc/events.xml | cut -d'"' -f2 | sort) \
+            || { echo "etc/events.xml does not listen to exactly the messages of standards/order-status.json (< schema, > this module)"; return 1; }
+        return 0
+    fi
+    out=$(src_php | xargs -r awk '{ if (/([oO]rder|\))->setStatus\(.*(Order|STATUS|status|\x27(pending|processing|complete|closed|canceled|holded))|[\x27"]sales_order_status(_state|_label)?[\x27"]|Model\\Order\\StatusFactory|->addStatusToHistory\(/ && /[oO]rder/ && !/\/\/ order-status: ./ && before !~ /\/\/ order-status: ./) print FILENAME ":" FNR ":" $0; before = $0 }')
+    [ -z "$out" ] || { echo "$out"; echo "this module sets or adds an order status: report what happened with a dlabsit_order_* message instead (standards/ORDER-STATUS.md), or put '// order-status: <why>' on that line"; rc=1; }
+    # dispatch('dlabsit_order_x', or report('x', in a class that builds the name
+    out=$({ src_php | xargs -r grep -ohE "dispatch\(\s*'dlabsit_order_[a-z_]+'" | cut -d"'" -f2
+        src_php | xargs -r grep -lE "'dlabsit_order_' \." | xargs -r grep -ohE "report\('[a-z_]+'" | sed -E "s/report\('(.*)'/dlabsit_order_\1/"
+        } | sort -u | comm -23 - <(echo "$known"))
+    [ -z "$out" ] || { echo "$out"; echo "unknown message: use one of standards/order-status.json, nobody listens to another name"; rc=1; }
+    return $rc
+}
+
 # Order page standard (standards/ORDER-PAGE.md, #921): one panel per
 # marketplace in the left column with its actions, no toolbar buttons, and
 # courier panels that hide themselves on orders the marketplace ships. The
@@ -834,6 +869,7 @@ run "XML well-formed" check_xml
 run "i18n complete" check_i18n
 run "AGENTS.md up to date" check_agents
 run "order page standard (standards/ORDER-PAGE.md)" check_order_page
+run "order status standard (standards/ORDER-STATUS.md)" check_order_status
 soft "db_schema whitelist" check_db_whitelist
 soft "no version in composer.json" check_composer_version
 soft "licence proprietary (terms art. 11)" check_licence
