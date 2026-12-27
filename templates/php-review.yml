@@ -1,0 +1,17 @@
+# Review by Claude; the job lives in d-labsit/.github (php-review.yml), this file only calls it.
+name: PHP review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+    paths: ['**.php', '**.phtml', '**.xml', '!Test/**', '!dev/**']
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    uses: d-labsit/.github/.github/workflows/php-review.yml@main
+    secrets:
+      claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

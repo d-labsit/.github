@@ -373,5 +373,12 @@ cd "$ROOT" || exit 1
 if php standards/order-page-table.php --check; then echo "ok   ORDER-PAGE.md table equals order-page.json"
 else echo "FAIL ORDER-PAGE.md table differs from order-page.json"; fails=$((fails + 1)); fi
 
+# --- the comment of the review by Claude (ci/review-comment.sh) -------------------
+said=$(DRY_RUN=1 SHA=0123456789 RESULT='{"checked":"Read all.","findings":[{"file":"Model/A.php","line":7,"defect":"wrong\n  amount for @api","scenario":"qty 2","fix":"multiply","source":"docs","certain":false}]}' bash ci/review-comment.sh)
+none=$(DRY_RUN=1 SHA=0123456789 RESULT='{"checked":"Read all.","findings":[]}' bash ci/review-comment.sh)
+if [[ $said == '<!-- php-review -->'* && $said == *'**1. `Model/A.php:7`** (suspected) wrong amount for'* && $said != *'@api'* && $none == *'Nothing found'* ]]
+then echo "ok   review comment: marker, finding on one line, nobody notified"
+else echo "FAIL review comment"; fails=$((fails + 1)); fi
+
 echo "$fails failure(s)"
 exit $((fails > 0))
