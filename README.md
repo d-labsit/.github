@@ -147,8 +147,8 @@ row, and fails a marketplace or courier module that has no row.
 ## Order status standard
 
 Only `dlabsit/magento2-order-flow` decides the status of an order; every other module reports what happened with one of
-the messages in `standards/order-status.json` (`standards/ORDER-STATUS.md`, Vikunja #1372). `check_order_status` warns
-for now; it becomes fatal (`run`) once the 2.0.0 versions of the marketplace and courier modules are on `main`.
+the messages in `standards/order-status.json` (`standards/ORDER-STATUS.md`, Vikunja #1372). `check_order_status` fails
+a module that sets or adds a status itself.
 
 ## Pinning the workflow (proposal, not done)
 

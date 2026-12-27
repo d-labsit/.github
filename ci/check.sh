@@ -857,7 +857,7 @@ run "XML well-formed" check_xml
 run "i18n complete" check_i18n
 run "AGENTS.md up to date" check_agents
 run "order page standard (standards/ORDER-PAGE.md)" check_order_page
-soft "order status standard (standards/ORDER-STATUS.md)" check_order_status
+run "order status standard (standards/ORDER-STATUS.md)" check_order_status
 soft "db_schema whitelist" check_db_whitelist
 soft "no version in composer.json" check_composer_version
 soft "licence proprietary (terms art. 11)" check_licence
