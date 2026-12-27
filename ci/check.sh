@@ -504,6 +504,17 @@ check_cuts() {
     [ -z "$out" ] || { echo "$out"; echo "text is cut off: look up the limit of the other side, then refuse, split over a second field or cut on purpose with '// cut: <limit and why the loss is harmless>' on that line or the one above"; return 1; }
 }
 
+# A request parameter or cookie can be a list (?name[]=x). Casting a list to
+# string raises a warning, and Magento turns every warning into an exception:
+# the visitor gets a server error page. Four of our own bugs (#1382).
+# Not for Adminhtml: there only a logged-in admin can type such an address.
+check_request_text_cast() {
+    local out
+    out=$(src_php | xargs -r grep -HnE '\(string\) *\$(this->)?_?(request|getRequest\(\))->(getParam|getPost|getPostValue|getQuery|getCookie)\(|\(string\) *\$this->getRequest\(\)->(getParam|getPost|getPostValue|getQuery|getCookie)\(' \
+        | grep -v -e 'adobe-tg: ' -e 'Adminhtml/')
+    [ -z "$out" ] || { echo "$out"; echo "a request value cast straight to string: ?name[]=x gives a server error. Check it first: \$value = \$request->getParam('name'); \$text = is_string(\$value) ? \$value : '';"; return 1; }
+}
+
 # Order page standard (standards/ORDER-PAGE.md, #921): one panel per
 # marketplace in the left column with its actions, no toolbar buttons, and
 # courier panels that hide themselves on orders the marketplace ships. The
@@ -841,6 +852,7 @@ soft "around plugins have a reason (Adobe TG 4)" check_around_plugins
 soft "no Helper classes" check_helper_classes
 soft "GET actions do not change data (Adobe TG 15)" check_get_actions_change_data
 soft "no text cut off without a reason" check_cuts
+soft "request values checked before a string cast" check_request_text_cast
 soft "supplier list (docs/supplier.json)" check_supplier_list
 if [ -f dev/ci/run.sh ]; then
     run "module checks (dev/ci/run.sh)" bash dev/ci/run.sh
