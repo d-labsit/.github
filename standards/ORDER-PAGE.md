@@ -108,7 +108,8 @@ Decided by D-Labs on 2026-12-27 (Vikunja #1385), after ELTA turned out to cancel
   | the courier does not answer | refused, nothing changes |
 
 - "In the shop" is what the courier says positively. An answer the module cannot read is no answer.
-- A courier whose own API refuses to cancel a parcel that left (BOX NOW: P420) may leave the decision to that API.
+- Another voucher of the same order that is not returned or lost: a returned or lost one stays on the order, because Core
+  would only see the other one and call the whole order delivered.
 
 ## Schema (`order-page.json`)
 
