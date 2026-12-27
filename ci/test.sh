@@ -350,6 +350,24 @@ module cut-without-a-connection; composer dlabsit/test-webp
 put Model/Text.php <<<'<?php $a = mb_substr($phone, 0, 15);'
 expect 0
 
+# --- request value cast to string (check_request_text_cast) --------------------
+CALL=check_request_text_cast
+module request-cast; composer dlabsit/test-kite
+put Controller/Find.php <<<'<?php $a = trim((string) $this->getRequest()->getParam("q"));'
+expect 1 'Controller/Find.php:1:' 'gives a server error'
+put Controller/Find.php <<<'<?php $a = (string) $this->request->getPost("q");'
+expect 1 'Controller/Find.php:1:'
+put Controller/Find.php <<'PHP'
+<?php
+$value = $this->getRequest()->getParam('q');
+$text = is_string($value) ? trim($value) : '';
+$id = (int) $this->getRequest()->getParam('id');
+$name = (string) $order->getParam('name');
+PHP
+expect 0
+put Controller/Adminhtml/Find.php <<<'<?php $a = (string) $this->getRequest()->getParam("q");'
+expect 0
+
 # --- the supplier list (check_supplier_list) -----------------------------------
 CALL=check_supplier_list
 printf '{"modules": {"dlabsit/test-kite": "Kite"}, "without": {"dlabsit/test-own": "our own server"}}' > "$work/supplier-lists.json"
@@ -379,8 +397,35 @@ put etc/adminhtml/system.xml <<<'<config><validate>validate-digits validate-grea
 expect 0
 module decimal-comma-none; composer dlabsit/test-kite; expect 0
 unset CALL
+# --- who decides the order status (check_order_status) --------------------------
+CALL=check_order_status
+export ORDER_STATUS_JSON=$ROOT/standards/order-status.json
+module status-set; composer dlabsit/test-kite
+put Model/Order.php <<<'<?php $order->setStatus(Order::STATE_PROCESSING);'
+expect 1 'Model/Order.php:1' 'sets or adds an order status'
+put Model/Order.php <<<'<?php $order->setStatus("x_shipped"); // order-status: the reason'
+expect 0
+put Model/Order.php <<<'<?php $product->setStatus(Status::STATUS_ENABLED); $row->setStatus($status);'
+expect 0
+module status-new; composer dlabsit/test-kite
+put Setup/Patch/Data/Add.php <<<"<?php \$db->insert(\$this->table('sales_order_status'), []); // order"
+expect 1 'Setup/Patch/Data/Add.php:1'
+module status-message; composer dlabsit/test-kite
+put Model/Sync.php <<<"<?php \$this->events->dispatch('dlabsit_order_picked_up', ['order_id' => 1]);"
+expect 0
+put Model/Sync.php <<<"<?php \$this->events->dispatch('dlabsit_order_on_its_way', ['order_id' => 1]);"
+expect 1 'dlabsit_order_on_its_way' 'unknown message'
+put Model/Sync.php <<<"<?php \$this->report('arrived', \$o); \$this->events->dispatch('dlabsit_order_' . \$what, []);"
+expect 1 'dlabsit_order_arrived'
+module status-flow; composer dlabsit/magento2-order-flow
+put etc/events.xml <<<'<config><event name="dlabsit_order_delivered"/></config>'
+expect 1 'does not listen to exactly the messages'
+unset CALL ORDER_STATUS_JSON
 
 cd "$ROOT" || exit 1
+if diff <(php -r 'echo implode("\n", array_keys(json_decode(file_get_contents("standards/order-status.json"), true)["messages"])), "\n";') \
+    <(grep -oE '^\| `dlabsit_order_[a-z_]+`' standards/ORDER-STATUS.md | tr -d '|` '); then echo "ok   ORDER-STATUS.md table equals order-status.json"
+else echo "FAIL ORDER-STATUS.md table differs from order-status.json"; fails=$((fails + 1)); fi
 if php standards/order-page-table.php --check; then echo "ok   ORDER-PAGE.md table equals order-page.json"
 else echo "FAIL ORDER-PAGE.md table differs from order-page.json"; fails=$((fails + 1)); fi
 
