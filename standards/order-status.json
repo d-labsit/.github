@@ -1,0 +1,13 @@
+{
+    "$comment": "The fixed messages about an order (standards/ORDER-STATUS.md, Vikunja #1372). ci/check.sh check_order_status reads it in every module's CI.",
+    "decides": "dlabsit/magento2-order-flow",
+    "messages": {
+        "dlabsit_order_voucher_created": "The parcel has its label.",
+        "dlabsit_order_voucher_cancelled": "The label was cancelled, or could not be made for an order that is already shipped in Magento: the parcel is in the shop and needs a new one.",
+        "dlabsit_order_picked_up": "The courier has the parcel.",
+        "dlabsit_order_delivered": "The customer has the parcel (also after an earlier 'returned'). A marketplace always sends it, or its orders stay on Shipped.",
+        "dlabsit_order_returned": "The parcel was never delivered and comes back. Not for a customer who returns a delivered order.",
+        "dlabsit_order_paid_out": "Cash on delivery: the courier paid the shop in full.",
+        "dlabsit_order_payout_overdue": "Cash on delivery: the courier is later with the money than agreed."
+    }
+}
