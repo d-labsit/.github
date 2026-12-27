@@ -508,10 +508,11 @@ check_cuts() {
 # string raises a warning, and Magento turns every warning into an exception:
 # the visitor gets a server error page. Four of our own bugs (#1382).
 # Not for Adminhtml: there only a logged-in admin can type such an address.
+# shortcut: only a (string) cast; trim($request->getParam()) without a cast breaks the same way, none in our code on 2026-12-27.
 check_request_text_cast() {
     local out
     out=$(src_php | xargs -r grep -HnE '\(string\) *\$(this->)?_?(request|getRequest\(\))->(getParam|getPost|getPostValue|getQuery|getCookie)\(|\(string\) *\$this->getRequest\(\)->(getParam|getPost|getPostValue|getQuery|getCookie)\(' \
-        | grep -v -e 'adobe-tg: ' -e 'Adminhtml/')
+        | grep -v 'Adminhtml/')
     [ -z "$out" ] || { echo "$out"; echo "a request value cast straight to string: ?name[]=x gives a server error. Check it first: \$value = \$request->getParam('name'); \$text = is_string(\$value) ? \$value : '';"; return 1; }
 }
 
