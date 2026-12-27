@@ -350,6 +350,24 @@ module cut-without-a-connection; composer dlabsit/test-webp
 put Model/Text.php <<<'<?php $a = mb_substr($phone, 0, 15);'
 expect 0
 
+# --- request value cast to string (check_request_text_cast) --------------------
+CALL=check_request_text_cast
+module request-cast; composer dlabsit/test-kite
+put Controller/Find.php <<<'<?php $a = trim((string) $this->getRequest()->getParam("q"));'
+expect 1 'Controller/Find.php:1:' 'gives a server error'
+put Controller/Find.php <<<'<?php $a = (string) $this->request->getPost("q");'
+expect 1 'Controller/Find.php:1:'
+put Controller/Find.php <<'PHP'
+<?php
+$value = $this->getRequest()->getParam('q');
+$text = is_string($value) ? trim($value) : '';
+$id = (int) $this->getRequest()->getParam('id');
+$name = (string) $order->getParam('name');
+PHP
+expect 0
+put Controller/Adminhtml/Find.php <<<'<?php $a = (string) $this->getRequest()->getParam("q");'
+expect 0
+
 # --- the supplier list (check_supplier_list) -----------------------------------
 CALL=check_supplier_list
 printf '{"modules": {"dlabsit/test-kite": "Kite"}, "without": {"dlabsit/test-own": "our own server"}}' > "$work/supplier-lists.json"

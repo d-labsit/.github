@@ -504,6 +504,18 @@ check_cuts() {
     [ -z "$out" ] || { echo "$out"; echo "text is cut off: look up the limit of the other side, then refuse, split over a second field or cut on purpose with '// cut: <limit and why the loss is harmless>' on that line or the one above"; return 1; }
 }
 
+# A request parameter or cookie can be a list (?name[]=x). Casting a list to
+# string raises a warning, and Magento turns every warning into an exception:
+# the visitor gets a server error page. Four of our own bugs (#1382).
+# Not for Adminhtml: there only a logged-in admin can type such an address.
+# shortcut: only a (string) cast; trim($request->getParam()) without a cast breaks the same way, none in our code on 2026-12-27.
+check_request_text_cast() {
+    local out
+    out=$(src_php | xargs -r grep -HnE '\(string\) *\$(this->)?_?(request|getRequest\(\))->(getParam|getPost|getPostValue|getQuery|getCookie)\(|\(string\) *\$this->getRequest\(\)->(getParam|getPost|getPostValue|getQuery|getCookie)\(' \
+        | grep -v 'Adminhtml/')
+    [ -z "$out" ] || { echo "$out"; echo "a request value cast straight to string: ?name[]=x gives a server error. Check it first: \$value = \$request->getParam('name'); \$text = is_string(\$value) ? \$value : '';"; return 1; }
+}
+
 # Order status standard (standards/ORDER-STATUS.md, #1372): Order Flow decides the status of every order, any other module
 # reports what happened with one of the fixed messages in standards/order-status.json.
 check_order_status() {
@@ -877,6 +889,7 @@ soft "around plugins have a reason (Adobe TG 4)" check_around_plugins
 soft "no Helper classes" check_helper_classes
 soft "GET actions do not change data (Adobe TG 15)" check_get_actions_change_data
 soft "no text cut off without a reason" check_cuts
+soft "request values checked before a string cast" check_request_text_cast
 soft "supplier list (docs/supplier.json)" check_supplier_list
 if [ -f dev/ci/run.sh ]; then
     run "module checks (dev/ci/run.sh)" bash dev/ci/run.sh
