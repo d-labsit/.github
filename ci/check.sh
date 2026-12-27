@@ -138,6 +138,16 @@ check_xml() {
     return $rc
 }
 
+# Magento's validate-zero-or-greater and its sisters accept "2,50", which PHP
+# reads as 2: the customer pays the wrong amount and nobody sees why.
+# validate-number (or -digits) next to it refuses the comma.
+check_decimal_comma() {
+    local out
+    out=$(files '*etc/adminhtml/system.xml' | xargs -r grep -nHE '<validate>.*validate-(zero-or-greater|greater-than-zero|not-negative-number)' \
+        | grep -vE 'validate-(number|digits)([^-a-z]|$)')
+    [ -z "$out" ] || { echo "$out"; echo "Amount field that accepts a decimal comma (\"2,50\" is read as 2): add validate-number"; return 1; }
+}
+
 # Every locale CSV must parse, hold no duplicate phrases, and translate the same
 # set of phrases as the other locales: a phrase added to one file and not the
 # others shows up untranslated in those store views. en_US.csv may hold a subset
@@ -866,6 +876,7 @@ run "composer.json valid" check_composer
 run "PHP syntax" check_php_lint
 run "phpcs (Magento2, errors)" check_phpcs
 run "XML well-formed" check_xml
+run "amount fields refuse a decimal comma" check_decimal_comma
 run "i18n complete" check_i18n
 run "AGENTS.md up to date" check_agents
 run "order page standard (standards/ORDER-PAGE.md)" check_order_page
