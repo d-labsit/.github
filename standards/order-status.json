@@ -3,6 +3,7 @@
     "decides": "dlabsit/magento2-order-flow",
     "messages": {
         "dlabsit_order_voucher_created": "The parcel has its label.",
+        "dlabsit_order_voucher_cancelled": "The label was cancelled: the parcel is in the shop and needs a new one.",
         "dlabsit_order_picked_up": "The courier has the parcel.",
         "dlabsit_order_delivered": "The customer has the parcel (also after an earlier 'returned').",
         "dlabsit_order_returned": "The parcel was never delivered and comes back. Not for a customer who returns a delivered order.",
