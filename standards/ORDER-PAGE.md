@@ -90,6 +90,27 @@ standard or its schema.
 - Every block of the schema is in that list, and nothing else. A marketplace
   with status `no-orders-yet` joins the list when it becomes `active`.
 
+## Rule 5: a courier panel says where the parcel is, and cancels only what is still in the shop
+
+Decided by D-Labs on 2026-12-27 (Vikunja #1385), after ELTA turned out to cancel a voucher whose parcel it already had.
+
+- The panel shows the courier's last word on the parcel (what, place, when), when the courier was asked, the history and
+  a button to ask again. Whoever asks the courier stores the answer, without customer data; storing it never breaks the
+  delivery check.
+- A click on cancel asks the courier first and then decides on the server:
+
+  | The parcel | What happens |
+  | --- | --- |
+  | in the shop (no scan yet) | cancelled at the courier, Core is told (`VoucherCancellationInterface`) |
+  | on its way or delivered | refused, with where the parcel is; the panel has no cancel button |
+  | returned | the voucher goes off the order, nothing goes to the courier, Core is not told; a new one goes on the same shipment |
+  | lost (the courier says so, or no scan for 14 days) | the same, and the number stays as a track with carrier `custom`; the message says to lower the stock by hand for goods sent again |
+  | the courier does not answer | refused, nothing changes |
+
+- "In the shop" is what the courier says positively. An answer the module cannot read is no answer.
+- Another voucher of the same order that is not returned or lost: a returned or lost one stays on the order, because Core
+  would only see the other one and call the whole order delivered.
+
 ## Schema (`order-page.json`)
 
 One row per marketplace and courier module, matched on the composer name.
