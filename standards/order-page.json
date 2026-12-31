@@ -111,6 +111,13 @@
             "composer": "dlabsit/magento2-boxnow",
             "repository": "d-labsit/magento2-boxnow",
             "blocks": ["dlabsit_boxnow_order", "dlabsit_boxnow_manual"]
+        },
+        {
+            "code": "dlabsitsendcloud",
+            "name": "Sendcloud",
+            "composer": "dlabsit/magento2-sendcloud",
+            "repository": "d-labsit/magento2-sendcloud",
+            "blocks": ["dlabsit_sendcloud_order_panel"]
         }
     ],
     "not_couriers": [
