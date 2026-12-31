@@ -1,6 +1,7 @@
 {
     "$comment": "Modules whose code follows the documents of an outside party (#1350). ci/check.sh check_supplier_list wants docs/supplier.json in each: sources with the date they were read, limits and codes, used by a test. A module that calls an outside party and is in neither list is reported.",
     "modules": {
+        "dlabsit/magento2-billit": "Billit",
         "dlabsit/magento2-boxnow": "BOX NOW",
         "dlabsit/module-courier-center": "Courier Center",
         "dlabsit/module-ebay": "eBay",
