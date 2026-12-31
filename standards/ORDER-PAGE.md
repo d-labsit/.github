@@ -194,6 +194,7 @@ resource, server-side state guard).
 | `couriercenter` | Courier Center | `dlabsit/module-courier-center` | `dlabsit_couriercenter_order_panel` |
 | `eltacourier` | ELTA Courier | `dlabsit/module-elta-courier` | `dlabsit_eltacourier_order` |
 | `boxnow` | BOX NOW | `dlabsit/magento2-boxnow` | `dlabsit_boxnow_order`, `dlabsit_boxnow_manual` |
+| `dlabsitsendcloud` | Sendcloud | `dlabsit/magento2-sendcloud` | `dlabsit_sendcloud_order_panel` |
 
 ### Not couriers (carrier and order-page block, but no parcel booking)
 
@@ -215,5 +216,6 @@ The panel list, in this order (active marketplaces alphabetical, then the courie
 8. `dlabsit_eltacourier_order`
 9. `dlabsit_boxnow_order`
 10. `dlabsit_boxnow_manual`
+11. `dlabsit_sendcloud_order_panel`
 
 <!-- END generated from order-page.json -->
